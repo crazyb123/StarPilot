@@ -1897,3 +1897,22 @@ FW_VERSIONS = {
     ],
   },
 }
+
+# --- JP-market 2018 Lexus LS 500h (RHD, LSS+ A) ---------------------------------
+# FW read directly from the car on 2026-12-10. Appended into LEXUS_LS: the parts
+# share platform prefixes with the US entry (eps 8965B500xx, camera 8646F500xx).
+# sub_addr is None for ECUs without a UDS sub-address (build_fw_dict maps
+# subAddress 0 -> None, fw_versions.py:52) — writing 0 here would create a key the
+# car never has, and eps/abs/engine/fwdRadar/fwdCamera are ESSENTIAL_ECUS.
+# The car also reports srs 8917F50081 and hvac 8865F5002004; omitted on purpose.
+_JP_LS_EXTRA = {
+  (Ecu.abs, 0x7b0, None): [b'F152650253\x00\x00\x00\x00\x00\x00'],
+  (Ecu.engine, 0x700, None): [b'\x028966350M4000\x00\x00\x00\x008966A1101000\x00\x00\x00\x00'],
+  (Ecu.eps, 0x7a1, None): [b'8965B50032\x00\x00\x00\x00\x00\x00'],
+  (Ecu.fwdCamera, 0x750, 0x6d): [b'\x048646F50020F0\x00\x00\x00\x008646G50020D0\x00\x00\x00\x008646H50020B0\x00\x00\x00\x008646J50010A0\x00\x00\x00\x00'],
+  (Ecu.fwdRadar, 0x750, 0xf): [b'\x018821F50010B0\x00\x00\x00\x00'],
+  (Ecu.hybrid, 0x7d2, None): [b'\x02899835031200\x00\x00\x00\x00899855005000\x00\x00\x00\x00'],
+}
+for _k, _v in _JP_LS_EXTRA.items():
+  _cur = list(FW_VERSIONS[CAR.LEXUS_LS].get(_k, []))
+  FW_VERSIONS[CAR.LEXUS_LS][_k] = _cur + [x for x in _v if x not in _cur]
