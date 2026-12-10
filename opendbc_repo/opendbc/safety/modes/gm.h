@@ -916,7 +916,10 @@ static bool gm_fwd_hook(int bus_num, int addr) {
          (gm_ordinary_camera_removed && (bus_num == 2) && ((addr == 0x180) ||
           (gm_ordinary_camera_removed_long && ((addr == 0x315) || (addr == 0x2CB) || (addr == 0x370) || (addr == 0x2CD))))) ||
          (gm_sdgm && (bus_num == 0) && (addr == 0x184)) ||
-         ((gm_volt_sdgm_long || gm_ordinary_sdgm_long) && (bus_num == 2) && ((addr == 0x315) || (addr == 0x2CD))) ||
+         // 0x315 is the only bus-2 frame in GM_SDGM_LONG_TX_MSGS with check_relay=false, so the
+         // static block cannot cover it. 0x2CD is deliberately ABSENT here: op never sends it and
+         // it is not in the TX list, so letting it relay keeps exactly one source on the bus.
+         ((gm_volt_sdgm_long || gm_ordinary_sdgm_long) && (bus_num == 2) && (addr == 0x315)) ||
          (gm_pedal_acc && (bus_num == 2) && (addr == 0x315) && gm_pedal_owns_longitudinal() && gm_pedal_main_ready() &&
           gm_pedal_brake_producer_current());
 }
@@ -924,6 +927,10 @@ static bool gm_fwd_hook(int bus_num, int addr) {
 static safety_config gm_init(uint16_t safety_param) {
   const bool envision_sdgm = safety_param == 0xE900U;
   uint16_t bolt_param = envision_sdgm ? 0x1001U : safety_param;
+  // Legacy bolt word keeps the same RX profile; the explicit ordinary-SDGM long words join it.
+  // This separate profile exists because 0xBE is DLC=3 on these cars; the standard GM RX sets
+  // only accept 6/7/8, so falling back to them pins controlsAllowed false (LKA included).
+  const bool envision_rx_profile = envision_sdgm || (safety_param == 0x1003U) || (safety_param == 0x1403U);
   gm_bolt_pedal_removed = false;
   gm_bolt_removed_acc_seen = false;
   gm_bolt_removed_gear_seen = false;
@@ -1894,9 +1901,11 @@ static safety_config gm_init(uint16_t safety_param) {
     }
   }
 
-  if (envision_sdgm) {
+  if (envision_rx_profile) {
     static RxCheck envision_rx[] = {
       GM_ASCM_INTERCEPT_RX_CHECKS
+      // DLC 3, NOT 8: this car's ECMAcceleratorPos is 3 bytes (the DBC notes 6-8 elsewhere).
+      // "Fixing" this to 8 makes rx_checks_invalid fire and takes LKA down with it -- silently.
       {.msg = {{0xBE, 0, 3, 10U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
       GM_ASCM_INTERCEPT_C9_CHECK
     };

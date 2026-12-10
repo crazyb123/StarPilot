@@ -31,6 +31,7 @@ NetworkLocation = structs.CarParams.NetworkLocation
 
 STANDSTILL_THRESHOLD = 10 * 0.0311
 PEDAL_SENSOR_TIMEOUT_NS = 100_000_000  # Five expected 50 Hz frames.
+SIDE_EYE_BSM_TIMEOUT_NS = 500_000_000  # 10x the 20 Hz bridge period.
 
 BUTTONS_DICT = {CruiseButtons.RES_ACCEL: ButtonType.accelCruise, CruiseButtons.DECEL_SET: ButtonType.decelCruise,
                 CruiseButtons.MAIN: ButtonType.mainCruise, CruiseButtons.CANCEL: ButtonType.cancel}
@@ -52,6 +53,7 @@ class CarState(CarStateBase):
     self.camera_pedal_rear = (0., 0.)
     self.camera_pedal_forward = False
     self.stock_fcw_alert = 0
+    self.stock_lead_car = 0
     self.ordinary_removed_sources = ()
     self.volt_removed_sources = ()
     self.volt_removed_credit_ns = 0
@@ -142,6 +144,7 @@ class CarState(CarStateBase):
     volt_camera_removed = is_volt_camera_removed(self.CP)
     pt_cp = can_parsers[Bus.pt]
     cam_cp = can_parsers[Bus.cam]
+    radar_cp = can_parsers[Bus.radar]
     loopback_cp = can_parsers[Bus.loopback]
 
     ret = structs.CarState()
@@ -638,11 +641,13 @@ class CarState(CarStateBase):
         self.CP.carFingerprint in (CAR.CHEVROLET_VOLT_ASCM, CAR.CHEVROLET_VOLT_CAMERA, CAR.CHEVROLET_VOLT_2019)) and not volt_camera_removed and \
         not is_ordinary_camera_removed(self.CP):
       self.stock_fcw_alert = int(cam_cp.vl["ASCMActiveCruiseControlStatus"]["FCWAlert"]) & 0x3
+      self.stock_lead_car = int(cam_cp.vl["ASCMActiveCruiseControlStatus"]["ACCLeadCar"]) & 1
       ret.stockFcw = self.stock_fcw_alert != 0
 
     if (self.CP.carFingerprint == CAR.CHEVROLET_BOLT_ACC_2022_2023_PEDAL and
         bolt_pedal_profile and not removed_pedal):
       self.stock_fcw_alert = int(cam_cp.vl["ASCMActiveCruiseControlStatus"]["FCWAlert"]) & 0x3
+      self.stock_lead_car = int(cam_cp.vl["ASCMActiveCruiseControlStatus"]["ACCLeadCar"]) & 1
       ret.stockFcw = self.stock_fcw_alert != 0
 
     if self.volt_cc_pedal_profile is not None:
@@ -679,7 +684,27 @@ class CarState(CarStateBase):
       ret.cruiseState.speed = pt_cp.vl["ECMCruiseControl"]["CruiseSetSpeed"] * CV.KPH_TO_MS
       ret.cruiseState.nonAdaptive = False
 
-    if self.CP.flags & GMFlags.HAS_BSM.value:
+    if self.CP.carFingerprint == CAR.BUICK_ENVISION_SDGM:
+      # SideEye SWCAN-to-CAN bridge: 0x3A0 (928), DLC 2, 20 Hz, on panda CAN1.
+      # bit0 LeftBSM, bit1 RightBSM, bit2 BsmSystemEnabled, bit3 SwCanSleeping.
+      bsm = radar_cp.vl.get("SIDE_EYE_BSM")
+      if bsm is None:
+        # Message not subscribed, or the bridge never sent anything: fail closed
+        # rather than raising KeyError out of the car daemon.
+        ret.leftBlindspot = False
+        ret.rightBlindspot = False
+      else:
+        # Judge staleness from the message's own timestamp, not from frame counts:
+        # carState ticks at 100 Hz while the bridge sends at 20 Hz. This also
+        # covers a bridge that died or lost power, because CANParser keeps the
+        # last value of a timed-out message instead of clearing it.
+        now_ns = pt_cp._last_update_nanos
+        bsm_ts = radar_cp.ts_nanos.get("SIDE_EYE_BSM", {}).get("LeftBSM", 0)
+        bsm_fresh = 0 < bsm_ts <= now_ns and (now_ns - bsm_ts) < SIDE_EYE_BSM_TIMEOUT_NS
+        bsm_valid = bsm_fresh and (bsm["BsmSystemEnabled"] == 1) and (bsm["SwCanSleeping"] == 0)
+        ret.leftBlindspot = bool(bsm_valid and bsm["LeftBSM"] == 1)
+        ret.rightBlindspot = bool(bsm_valid and bsm["RightBSM"] == 1)
+    elif self.CP.flags & GMFlags.HAS_BSM.value:
       ret.leftBlindspot = pt_cp.vl["BCMBlindSpotMonitor"]["LeftBSM"] == 1
       ret.rightBlindspot = pt_cp.vl["BCMBlindSpotMonitor"]["RightBSM"] == 1
 
@@ -915,6 +940,15 @@ class CarState(CarStateBase):
       ("ASCMLKASteeringCmd", float('nan')),
     ]
 
+    radar_messages = []
+    if CP.carFingerprint == CAR.BUICK_ENVISION_SDGM:
+      # Optional subscription: the bridge may be absent, unpowered or asleep.
+      # A NaN frequency marks the message ignore_alive, so it never invalidates
+      # can_valid and never opens a bus-timeout path.
+      radar_messages.append(("SIDE_EYE_BSM", float("nan")))
+      # SIDE_EYE_DIAG (929) is deliberately not subscribed: it is a bench
+      # diagnostic stream, readable in Cabana with the DBC but never used by carState.
+
     cam_messages = []
     if CP.carFingerprint == CAR.CHEVROLET_VOLT_CAMERA_CC:
       cam_messages = [("ASCMLKASteeringCmd", 10), ("AEBCmd", 10)]
@@ -969,6 +1003,8 @@ class CarState(CarStateBase):
 
     return {
       Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], pt_messages, 0),
+      # Bus 1 is the vehicle-side object CAN, continuously monitored by panda.
+      Bus.radar: CANParser(DBC[CP.carFingerprint][Bus.radar], radar_messages, 1),
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], cam_messages, 2),
       Bus.loopback: CANParser(DBC[CP.carFingerprint][Bus.pt], loopback_messages, 128),
     }

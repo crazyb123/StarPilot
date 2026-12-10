@@ -20,7 +20,18 @@ class TestOrdinarySdgm(unittest.TestCase):
               if not long and candidate in SDGM_CANCEL_PT_CAR:
                 expected |= 0x2000
               if candidate == CAR.BUICK_ENVISION_SDGM:
-                expected = 0xE900
+                # capability = adapter present AND debug build; selection = alpha. c9 cannot reach this car.
+                envision_long = alpha and sascm and not release
+                self.assertEqual(cp.alphaLongitudinalAvailable, sascm and not release)
+                self.assertEqual(cp.openpilotLongitudinalControl, envision_long)
+                self.assertEqual(cp.pcmCruise, not envision_long)
+                self.assertEqual(cp.safetyConfigs[0].safetyParam, 0x1003 if envision_long else 0xE900)
+                self.assertTrue(is_ordinary_sdgm_profile(cp, longitudinal=envision_long))
+                self.assertEqual(sdgm_policy_for(cp) is not None, envision_long)
+                if envision_long:
+                  limits = CarControllerParams(cp)
+                  self.assertEqual((limits.MAX_GAS, limits.MAX_ACC_REGEN, limits.INACTIVE_REGEN), (2698, -540, -500))
+                continue
               self.assertEqual(cp.safetyConfigs[0].safetyParam, expected)
               self.assertTrue(is_ordinary_sdgm_profile(cp, longitudinal=long))
               self.assertEqual(sdgm_policy_for(cp) is not None, long)
@@ -81,7 +92,7 @@ class TestOrdinarySdgm(unittest.TestCase):
       for release in (False, True):
         for alpha in (False, True):
           cp = params(candidate, sascm=True, alpha=alpha, release=release)
-          self.assertEqual(longitudinal_supported(cp), alpha and not release and candidate != CAR.BUICK_ENVISION_SDGM)
+          self.assertEqual(longitudinal_supported(cp), alpha and not release)
           self.assertTrue(lane_centering_supported(cp))
           self.assertTrue(qualified_gm(cp))
           self.assertEqual(policy_for(cp), 'ordinary_sdgm')

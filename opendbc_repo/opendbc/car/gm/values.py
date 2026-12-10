@@ -583,7 +583,7 @@ class CAR(Platforms):
   BUICK_ENVISION_SDGM = GMPlatformConfig(
     [GMCommunityCarDocs("Buick Envision (CN SDGM Retrofit) 2016", "Custom cross-flashed ADAS stack and SDGM harness")],
     GMCarSpecs(mass=1800, wheelbase=2.75, steerRatio=15.6, centerToFrontRatio=0.41),
-    dbc_dict={Bus.pt: 'gm_global_a_powertrain_envision', Bus.radar: 'gm_global_a_object', Bus.chassis: 'gm_global_a_chassis'},
+    dbc_dict={Bus.pt: 'gm_global_a_powertrain_envision', Bus.radar: 'gm_global_a_object_envision', Bus.chassis: 'gm_global_a_chassis'},
   )
   BUICK_LACROSSE = GMPlatformConfig(
     [GMCommunityCarDocs("Buick LaCrosse (OBD-II Harness) 2017-19", "Driver Confidence Package 2")],
@@ -1036,8 +1036,15 @@ def is_ordinary_sdgm_profile(cp, *, longitudinal):
   """Exact ordinary SDGM source and authority selection."""
   try:
     envision = cp.carFingerprint == CAR.BUICK_ENVISION_SDGM
-    if envision and (longitudinal or cp.alphaLongitudinalAvailable or int(cp.safetyConfigs[0].safetyParam) != 0xE900):
-      return False
+    # Upstream vetoed Envision here:
+      #   if envision and (longitudinal or cp.alphaLongitudinalAvailable or
+      #                    int(cp.safetyConfigs[0].safetyParam) != 0xE900):
+      #     return False
+      # Removed on purpose: that was an author policy decision, not a technical limit.
+      # Putting those three lines back reverts SDGM longitudinal for this car. `envision`
+      # above must be KEPT -- it is still used by the control-word comparison below.
+      # This only works together with gm.h envision_rx_profile (0xBE is DLC=3 here).
+      # See note envision纵向 §12.15-F / §12.19-X-E.
     required = int(GMSafetyFlags.HW_CAM | GMSafetyFlags.SDGM)
     if longitudinal:
       required |= int(GMSafetyFlags.HW_CAM_LONG)

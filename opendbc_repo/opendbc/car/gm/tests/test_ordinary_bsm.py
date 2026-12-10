@@ -25,7 +25,7 @@ def test_bsm_preserves_exact_control_owners(candidate):
           cp = params(candidate, sascm=True, accelerator=accelerator, radar=radar, alpha=alpha, release=release)
           word = cp.safetyConfigs[0].safetyParam
           cp.flags |= int(GMFlags.HAS_BSM)
-          longitudinal = alpha and not release and candidate != CAR.BUICK_ENVISION_SDGM
+          longitudinal = alpha and not release
           assert profile(cp, longitudinal=longitudinal)
           assert qualified_gm(cp)
           assert cp.safetyConfigs[0].safetyParam == word
@@ -44,10 +44,10 @@ def test_bsm_startup_replaces_all_acc_messages_on_correct_buses(candidate):
   cp.flags |= int(GMFlags.HAS_BSM)
   controller = CarController(DBC[candidate], cp)
   if candidate == CAR.BUICK_ENVISION_SDGM:
-    assert not cp.alphaLongitudinalAvailable
-    assert not cp.openpilotLongitudinalControl
-    assert not controller.startup_acc_keepalive
-    assert not controller.ordinary_sdgm_long
+    # With the adapter present this car behaves like any other ordinary SDGM car.
+    assert cp.alphaLongitudinalAvailable
+    assert cp.openpilotLongitudinalControl
+    assert controller.ordinary_sdgm_long
     assert qualified_gm(cp)
     return
   assert controller.startup_acc_keepalive

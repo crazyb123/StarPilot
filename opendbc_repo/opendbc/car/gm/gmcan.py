@@ -137,7 +137,7 @@ def create_friction_brake_command(packer, bus, apply_brake, idx, enabled, near_s
   return packer.make_can_msg("EBCMFrictionBrakeCmd", bus, values)
 
 
-def create_acc_dashboard_command(packer, bus, enabled, target_speed_kph, hud_control, fcw, cruise_state=None, *, fcw_alert=None, acc_always_one=1):
+def create_acc_dashboard_command(packer, bus, enabled, target_speed_kph, hud_control, fcw, cruise_state=None, *, fcw_alert=None, acc_always_one=1, lead_visible=None):
   target_speed = min(target_speed_kph, 255)
 
   values = {
@@ -147,7 +147,7 @@ def create_acc_dashboard_command(packer, bus, enabled, target_speed_kph, hud_con
     "ACCGapLevel": hud_control.leadDistanceBars * enabled,  # 3 "far", 0 "inactive"
     "ACCCmdActive": enabled,
     "ACCAlwaysOne2": acc_always_one,
-    "ACCLeadCar": hud_control.leadVisible,
+    "ACCLeadCar": hud_control.leadVisible if lead_visible is None else int(lead_visible),
     "FCWAlert": (0x3 if fcw else 0) if fcw_alert is None else int(fcw_alert) & 0x3
   }
 

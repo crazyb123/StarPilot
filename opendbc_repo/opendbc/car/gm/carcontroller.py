@@ -1178,6 +1178,7 @@ class CarController(CarControllerBase):
                                                              hud_v_cruise * CV.MS_TO_KPH, hud_control, send_fcw,
                                                              cruise_state=dashboard_state,
                                                              fcw_alert=camera_fcw,
+                                                             lead_visible=bool(hud_control.leadVisible) and (self.CP.carFingerprint != CAR.BUICK_ENVISION_SDGM or bool(CS.stock_lead_car)),
                                                              acc_always_one=0 if ((self.ordinary_camera_long and
                                                                  (self.camera_pedal_profile is None or self.CP.carFingerprint not in
                                                                   (CAR.GMC_YUKON, CAR.CHEVROLET_SUBURBAN_CAMERA))) or

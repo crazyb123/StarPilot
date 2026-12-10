@@ -30,7 +30,7 @@ TransmissionType = structs.CarParams.TransmissionType
 NetworkLocation = structs.CarParams.NetworkLocation
 
 NON_LINEAR_TORQUE_PARAMS = {
-  CAR.BUICK_ENVISION_SDGM: [2.4, 1.05, 0.20, 0.0],
+  CAR.BUICK_ENVISION_SDGM: [2.4, 0.98, 0.18, 0.0],   # was [2.4, 1.05, 0.20, 0.0],
   CAR.CHEVROLET_BOLT_EUV: [2.6531724862969748, 1.0, 0.1919764879840985, 0.009054123646805178],
   CAR.GMC_ACADIA: [4.78003305, 1.0, 0.3122, 0.05591772],
   CAR.CHEVROLET_SILVERADO: [3.29974374, 1.0, 0.25571356, 0.0465122]
@@ -537,11 +537,24 @@ class CarInterface(CarInterfaceBase):
 
     elif candidate == CAR.BUICK_ENVISION_SDGM:
       ret.minEnableSpeed = -1.
-      ret.steerActuatorDelay = 0.2
-      ret.alphaLongitudinalAvailable = False
-      ret.openpilotLongitudinalControl = False
-      ret.pcmCruise = True
-      ret.safetyConfigs[0].safetyParam = 0xE900
+      ret.steerActuatorDelay = 0.14
+      # Capability = physical evidence that the S-ASCM adapter is inline. Its PT leg sits on the
+      # ASCM side (bus 2) here, where 0x2FF streams continuously; the bus 0 copy only exists while
+      # the relays are still bridging at boot. Check both so the gate never depends on timing.
+      # The OFF word stays 0xE900 on purpose: panda only sees the safety word, and 0xE900 is what
+      # selects the Envision RX profile (0xBE DLC=3). Don't fold it into 0x1001 -- that word is
+      # shared by every ordinary SDGM car.
+      # Capability says "the adapter is physically here"; the choice bit says "the user allows
+      # it". Both must hold. pcmCruise must mirror opLong: pcmCruise=False with opLong=False
+      # would make op claim the longitudinal bus while ASCM still drives it.
+      has_sascm = 0x2FF in fingerprint[CanBus.POWERTRAIN] or 0x2FF in fingerprint.get(CanBus.CAMERA, {})
+      ret.alphaLongitudinalAvailable = has_sascm and not is_release
+      ret.openpilotLongitudinalControl = bool(alpha_long) and ret.alphaLongitudinalAvailable
+      ret.pcmCruise = not ret.openpilotLongitudinalControl
+      # 0x1003 = 0x1001 | HW_CAM_LONG, written literally because this branch replaces the
+      # generic :365-366 path. It must stay inside gm.h envision_rx_profile, otherwise the
+      # 0xBE DLC=3 RX check fails and LKA stops working altogether.
+      ret.safetyConfigs[0].safetyParam = 0x1003 if ret.openpilotLongitudinalControl else 0xE900
       CarInterfaceBase.configure_torque_tune(candidate, ret.lateralTuning)
 
     elif candidate in (CAR.BUICK_LACROSSE, CAR.BUICK_LACROSSE_ASCM, CAR.BUICK_LACROSSE_ASCM_19US):

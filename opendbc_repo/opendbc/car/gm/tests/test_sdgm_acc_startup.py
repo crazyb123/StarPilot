@@ -20,9 +20,9 @@ class TestSdgmAccStartup(unittest.TestCase):
           cp.alternativeExperience = 32
           ci = CarInterface(cp)
           if identity == CAR.BUICK_ENVISION_SDGM:
-            self.assertFalse(cp.alphaLongitudinalAvailable)
-            self.assertFalse(ci.CC.ordinary_sdgm_long)
-            self.assertFalse(ci.CC.startup_acc_keepalive)
+            # Long profile must follow the selection, not a hardcoded capability.
+            self.assertEqual(ci.CC.ordinary_sdgm_long, cp.openpilotLongitudinalControl)
+            self.assertEqual(ci.CC.startup_acc_keepalive, cp.openpilotLongitudinalControl)
             continue
           self.assertTrue(ci.CC.ordinary_sdgm_long)
           packer = CANPacker(DBC[identity][Bus.pt])

@@ -7,9 +7,13 @@ from opendbc.car.gm.fingerprints import FINGERPRINTS
 from opendbc.car.gm.aol import qualified_gm
 
 
-def envision_params(alpha=False):
+def envision_params(alpha=False, sascm=True, sascm_bus2=False):
   fingerprint = gen_empty_fingerprint()
-  fingerprint[0] = FINGERPRINTS[CAR.BUICK_ENVISION_SDGM][0]
+  fingerprint[0] = dict(FINGERPRINTS[CAR.BUICK_ENVISION_SDGM][0])
+  if sascm:
+    fingerprint[0][0x2FF] = 8  # S-ASCM adapter announces itself
+  if sascm_bus2:
+    fingerprint.setdefault(2, {})[0x2FF] = 4
   return CarInterface.get_params(CAR.BUICK_ENVISION_SDGM, fingerprint, [], alpha, False, False)
 
 
@@ -17,13 +21,27 @@ class TestEnvisionSdgm(unittest.TestCase):
   def test_exact_stock_profile(self):
     for alpha in (False, True):
       cp = envision_params(alpha)
-      self.assertEqual(cp.safetyConfigs[0].safetyParam, 0xE900)
-      self.assertTrue(cp.pcmCruise)
-      self.assertFalse(cp.openpilotLongitudinalControl)
-      self.assertFalse(cp.alphaLongitudinalAvailable)
-      self.assertTrue(is_ordinary_sdgm_profile(cp, longitudinal=False))
+      self.assertTrue(cp.alphaLongitudinalAvailable)
+      self.assertEqual(cp.openpilotLongitudinalControl, alpha)
+      self.assertEqual(cp.pcmCruise, not alpha)
+      self.assertEqual(cp.safetyConfigs[0].safetyParam, 0x1003 if alpha else 0xE900)
+      self.assertTrue(is_ordinary_sdgm_profile(cp, longitudinal=alpha))
       self.assertTrue(qualified_gm(cp))
       CarInterface(cp)
+
+  def test_without_adapter_longitudinal_stays_shut(self):
+    cp = envision_params(alpha=True, sascm=False)
+    self.assertFalse(cp.alphaLongitudinalAvailable)
+    self.assertFalse(cp.openpilotLongitudinalControl)
+    self.assertEqual(cp.safetyConfigs[0].safetyParam, 0xE900)
+    self.assertTrue(is_ordinary_sdgm_profile(cp, longitudinal=False))
+
+  def test_bus2_only_adapter_also_enables(self):
+    cp = envision_params(alpha=True, sascm=False, sascm_bus2=True)
+    self.assertTrue(cp.alphaLongitudinalAvailable)
+    self.assertTrue(cp.openpilotLongitudinalControl)
+    self.assertEqual(cp.safetyConfigs[0].safetyParam, 0x1003)
+    self.assertTrue(is_ordinary_sdgm_profile(cp, longitudinal=True))
 
   def test_owner_cannot_be_borrowed(self):
     for identity in CAR:
@@ -32,7 +50,9 @@ class TestEnvisionSdgm(unittest.TestCase):
       cp = envision_params()
       cp.carFingerprint = identity
       self.assertFalse(qualified_gm(cp), str(identity))
-    for word in (0x1001, 0x1003, 0xE901, 0x3001):
+    # 0x1001 is Envision's own word after the 0xE900 -> 0x1001 translation, and 0x1401
+    # only adds the optional BRAKE_C9 bit, so neither may be listed here.
+    for word in (0x1003, 0x1403, 0xE901, 0x3001):
       cp = envision_params()
       cp.safetyConfigs[0].safetyParam = word
       self.assertFalse(qualified_gm(cp), hex(word))

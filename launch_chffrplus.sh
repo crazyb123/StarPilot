@@ -178,6 +178,13 @@ function launch {
   # write tmux scrollback to a file
   tmux capture-pane -pq -S-1000 > /tmp/launch_log
 
+  # --- panda firmware guard ---
+  # panda/board/obj holds prebuilt firmware from a foreign CI, so any OTA update
+  # replaces it with binaries that do not contain our safety changes. Rebuild it
+  # here (before manager/pandad starts) whenever opendbc/safety has changed.
+  FW_PY="$(command -v python3 || echo /usr/local/venv/bin/python3)"
+  [ -f "$DIR/fw_guard.py" ] && "$FW_PY" "$DIR/fw_guard.py" || true
+
   # start manager
   cd openpilot/system/manager
   if [ ! -f "$DIR/prebuilt" ]; then
