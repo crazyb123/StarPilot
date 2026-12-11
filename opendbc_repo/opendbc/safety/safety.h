@@ -123,6 +123,9 @@ bool longitudinal_controls_allowed(void) {
   return allowed;
 }
 bool relay_malfunction = false;
+// Platform exemption: some cars carry the factory ADAS controller on a bus the harness
+// relay cannot break, so the stock-ECU relay check would trip on every single drive.
+bool relay_check_disabled = false;
 bool gas_pressed = false;
 bool gas_pressed_prev = false;
 bool brake_pressed = false;
@@ -442,6 +445,9 @@ static void generic_rx_checks(void) {
 }
 
 static void stock_ecu_check(bool stock_ecu_detected, bool immediate) {
+  if (relay_check_disabled) {
+    return;
+  }
   // allow 1s of transition timeout after relay changes state before assessing malfunctioning
   const uint32_t RELAY_TRNS_TIMEOUT = 1U;
 

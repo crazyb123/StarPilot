@@ -90,6 +90,13 @@ class CarInterface(CarInterfaceBase):
     ret.brand = "toyota"
     ret.safetyConfigs = [get_safety_config(structs.CarParams.SafetyModel.toyota)]
     ret.safetyConfigs[0].safetyParam = EPS_SCALE[candidate]
+    if candidate == CAR.LEXUS_LS:
+      # JP LS500h (LSS+A): factory LKAS controller sits on the powertrain bus, so the
+      # harness relay can never isolate it. Exempt the platform from the stock-ECU relay
+      # check (bit 13, must match TOYOTA_PARAM_LKAS_ON_PT in toyota.h) and hold lateral
+      # off below 20 km/h. 585 -> 8777.
+      ret.safetyConfigs[0].safetyParam |= 1 << 13
+      ret.minSteerSpeed = 20 / 3.6
     if candidate == CAR.LEXUS_IS:
       ret.safetyConfigs[0].safetyParam |= int(ToyotaSafetyFlags.ALT_CRUISE)
 

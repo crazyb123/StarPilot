@@ -293,6 +293,7 @@ uint8_t aol_get_permission_mask(void);
 extern bool aol_optional_release_capable;
 uint8_t aol_get_request_mask(void);
 extern bool relay_malfunction;
+extern bool relay_check_disabled;
 extern bool gas_pressed;
 extern bool gas_pressed_prev;
 extern bool brake_pressed;
