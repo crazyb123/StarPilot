@@ -236,6 +236,16 @@ class CarInterfaceBase(ABC):
     # get CarState
     ret = self.CS.update(self.can_parsers)
 
+    # This vehicle family never emits LKAS_HUD (0x412) on the camera bus. Whatever adds it
+    # must not keep CanParser invalid for the whole drive, or controls never become available.
+    from opendbc.car.carlog import carlog as _cl
+    for _b, _cp in self.can_parsers.items():
+      _names = ','.join('0x%03X:%s' % (a, st.name) for a, st in getattr(_cp, 'message_states', {}).items())
+      _cl.warning('CANPARSERS bus=%s type=%s frames=[%s]' % (str(_b), type(_cp).__name__, _names))
+    for _cp in self.can_parsers.values():
+      _st = getattr(_cp, 'message_states', {}).get(0x412)
+      if _st is not None:
+        _st.ignore_alive = True
     ret.canValid = all(cp.can_valid for cp in self.can_parsers.values())
     ret.canTimeout = any(cp.bus_timeout for cp in self.can_parsers.values())
 
