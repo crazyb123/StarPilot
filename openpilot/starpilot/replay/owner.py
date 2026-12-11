@@ -25,6 +25,11 @@ import time
 from typing import cast
 import uuid
 
+# Low-resolution panels make ui/native/renderer.py skip the accelerated raylib backend,
+# which leaves a software rasterizer where load_shader_from_memory() is a no-op.
+# StarPort and replay need a real GL context, so force it in these processes only.
+os.environ.setdefault("STARPILOT_ACCELERATED_RAYLIB", "1")
+os.environ.setdefault("DISABLE_COLOR_CORRECTION", "1")
 from openpilot.starpilot.replay.client import MAX_REQUEST, MAX_RESPONSE, MAX_WORKER_STATUS, encode, parse, receive, replay_root
 from openpilot.starpilot.replay.export import BITRATE_KBPS, EXPORT_TTL, MAX_EXPORT_BYTES, disk_budget
 from openpilot.starpilot.replay.timeline import file_identity, read_page
