@@ -46,6 +46,10 @@ def hardware_supported(candidate, fingerprint, car_fw):
   camera = fingerprint.get(2, {})
   if not any(camera.get(address) == 8 for address in (0x343, 0x4CB)) or any(camera.get(address, 8) != 8 for address in (0x343, 0x4CB)):
     return False
+  # A real bypass target always carries LKAS_HUD on the camera bus. Without it there is no
+  # DSU traffic to mirror, and making it required keeps CanParser invalid for the whole drive.
+  if camera.get(0x412) != 8:
+    return False
   late_prius = candidate in (CAR.TOYOTA_PRIUS, CAR.TOYOTA_PRIUS_RETROFIT) and any(
     fw.ecu == structs.CarParams.Ecu.fwdCamera and bytes(fw.fwVersion).startswith(b'8646F4705') for fw in car_fw
   )
