@@ -300,9 +300,13 @@ class CarController(CarControllerBase):
                               self.secoc_lka_message_counter,
                               steer_command)
       self.secoc_lka_message_counter += 1
-    can_sends.append(steer_command)
-    if _projection is not None:
-      _projection.emit('toyota.STEERING_LKA', apply_torque, apply_steer_req, can_sends[-1])
+    # JP LS500h (LSS+A): the factory lane-keeping ECU broadcasts 0x2E4 on the same
+    # bus, so any frame we send collides with it and both are destroyed. Stay
+    # silent unless we are actually commanding steering torque.
+    if lat_active or self.CP.carFingerprint != 'LEXUS_LS':
+      can_sends.append(steer_command)
+      if _projection is not None:
+        _projection.emit('toyota.STEERING_LKA', apply_torque, apply_steer_req, can_sends[-1])
 
     # STEERING_LTA does not seem to allow more rate by sending faster, and may wind up easier
     if self.frame % 2 == 0 and self.CP.flags & ToyotaFlags.TSS2:
