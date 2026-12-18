@@ -99,3 +99,16 @@ def hyundai_canfd_sign(speed: int, system_status: int, is_metric: bool) -> tuple
   if 1 <= speed <= 252:
     return Status.VALID, speed * (1 / 3.6 if is_metric else 0.44704)
   return (Status.ABSENT, 0.0) if speed in (0, 253) else (Status.UNKNOWN, 0.0)
+
+
+def gm_sign(speed, unit):
+  # SideEye bridge relays the front camera speed limit (FCA_VisionBased_Info_2_LS,
+  # SWCAN 0x1023C0BC) on SIDE_EYE_SLC (0x7A2). 0xFF is the camera's "no value yet"
+  # sentinel right after IGN on, and 0 is reported when there is no limit.
+  # byte2 bit1 (M) is not used as a validity gate: on the car it stayed 0 for
+  # ~18 s after a fresh detection while the value was already 30.
+  if speed in (0, 255):
+    return Status.ABSENT, 0.0
+  if 1 <= speed <= 250:
+    return Status.VALID, speed * (1 / 3.6 if unit == 0 else 0.44704)
+  return Status.UNKNOWN, 0.0

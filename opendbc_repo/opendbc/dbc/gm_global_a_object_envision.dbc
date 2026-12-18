@@ -719,6 +719,11 @@ BO_ 851 F_Vision_Environment_4: 8 VIS_FO
  SG_ AgeEN : 32|8@1+ (100,0) [0|25500] "ms" Vector__XXX
  SG_ AgeREV : 40|8@1+ (100,0) [0|25500] "ms" Vector__XXX
  SG_ DiagCnt : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+BO_ 1954 SIDE_EYE_SLC: 4 Vector__XXX
+SG_ SpdLmtVsnFsdSpd : 8|8@1+ (1,0) [0|255] "km/h" Vector__XXX
+SG_ SpdLmtVsnFsdSpdM : 17|1@1+ (1,0) [0|1] "" Vector__XXX
+SG_ SpdLmtVnFsSpdNwDet : 18|1@1+ (1,0) [0|1] "" Vector__XXX
+SG_ SpdLmtVsnFsdSpdUnt : 19|1@1+ (1,0) [0|1] "" Vector__XXX
 
 
 BO_TX_BU_ 161 : K124_ASCM,NEO;

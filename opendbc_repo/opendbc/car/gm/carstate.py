@@ -9,6 +9,7 @@ from opendbc.can import CANDefine, CANParser, CANPacker
 from opendbc.car import Bus, create_button_events, structs
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
+from opendbc.car.dashboard_speed_limit import Tracker as LimitTracker, parser_expiry, gm_sign
 from opendbc.car.gm.gmcan import pedal_crc
 from opendbc.car.gm.cc_longitudinal import VoltCcPhysical, VOLT_CC_EARLY_NEUTRAL
 from opendbc.car.gm.ordinary_cc import PhysicalObservation
@@ -40,6 +41,7 @@ BUTTONS_DICT = {CruiseButtons.RES_ACCEL: ButtonType.accelCruise, CruiseButtons.D
 class CarState(CarStateBase):
   def __init__(self, CP):
     super().__init__(CP)
+    self.dashboard_limit = LimitTracker()
     self.steering_authority = SteeringAuthority(CP)
     self.car_gps_tracker = CarGpsTracker(CP)
     self.car_gps_supported = self.car_gps_tracker.config is not None
@@ -734,6 +736,15 @@ class CarState(CarStateBase):
         bsm_valid = bsm_fresh and (bsm["BsmSystemEnabled"] == 1) and (bsm["SwCanSleeping"] == 0)
         ret.leftBlindspot = bool(bsm_valid and bsm["LeftBSM"] == 1)
         ret.rightBlindspot = bool(bsm_valid and bsm["RightBSM"] == 1)
+      # SideEye bridge: 0x7A2 (1954), DLC 4, 1 Hz, relays the front camera speed
+      # limit (FCA_VisionBased_Info_2_LS, SWCAN 0x1023C0BC). gm_sign() maps the
+      # camera 0xFF "no value yet" sentinel to ABSENT.
+      slc_ts, slc_expiry = parser_expiry(radar_cp, "SIDE_EYE_SLC", "SpdLmtVsnFsdSpd")
+      if slc_ts > self.dashboard_limit.observation.observed_ns:
+        slc = radar_cp.vl.get("SIDE_EYE_SLC")
+        if slc is not None:
+          slc_status, slc_mps = gm_sign(int(slc["SpdLmtVsnFsdSpd"]), int(slc["SpdLmtVsnFsdSpdUnt"]))
+          self.dashboard_limit.update(slc_ts, slc_status, slc_mps, valid_until_ns=slc_expiry)
     elif self.CP.flags & GMFlags.HAS_BSM.value:
       ret.leftBlindspot = pt_cp.vl["BCMBlindSpotMonitor"]["LeftBSM"] == 1
       ret.rightBlindspot = pt_cp.vl["BCMBlindSpotMonitor"]["RightBSM"] == 1
@@ -976,6 +987,7 @@ class CarState(CarStateBase):
       # A NaN frequency marks the message ignore_alive, so it never invalidates
       # can_valid and never opens a bus-timeout path.
       radar_messages.append(("SIDE_EYE_BSM", float("nan")))
+      radar_messages.append(("SIDE_EYE_SLC", float("nan")))
       # SIDE_EYE_DIAG (929) is deliberately not subscribed: it is a bench
       # diagnostic stream, readable in Cabana with the DBC but never used by carState.
 
