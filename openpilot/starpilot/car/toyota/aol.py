@@ -65,6 +65,20 @@ def lexus_is_qualified(cp, *, marked_only=False):
     return False
   config = cp.safetyConfigs[0]
   return config.safetyModel == structs.CarParams.SafetyModel.toyota and config.safetyParam == 0x424D
+def jp_ls_qualified(cp, *, marked_only=False):
+  # JP LS500h (LSS+A): project-owned platform profile.
+  # safetyParam = EPS_SCALE | STOCK_LONGITUDINAL | bit13 (stock-ECU relay exemption).
+  if (cp is None or cp.brand != 'toyota' or cp.carFingerprint != CAR.LEXUS_LS or
+      cp.notCar or cp.passive or cp.dashcamOnly or not cp.pcmCruise or
+      cp.openpilotLongitudinalControl or
+      cp.steerControlType != structs.CarParams.SteerControlType.torque or
+      len(cp.safetyConfigs) != 1 or
+      cp.alternativeExperience not in ((32,) if marked_only else (0, 32))):
+    return False
+  config = cp.safetyConfigs[0]
+  return (config.safetyModel == structs.CarParams.SafetyModel.toyota and
+          config.safetyParam == 0x2249)
+
 
 
 def radar_filter_qualified(cp, *, marked_only=False):
@@ -137,6 +151,8 @@ def qualified(cp, *, marked_only=False):
   if radar_filter_qualified(cp, marked_only=marked_only):
     return True
   if lexus_is_qualified(cp, marked_only=marked_only):
+    return True
+  if jp_ls_qualified(cp, marked_only=marked_only):
     return True
   from opendbc.car.toyota import pedal
   if pedal.configured(cp):
