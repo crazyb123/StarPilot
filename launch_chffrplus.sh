@@ -178,6 +178,10 @@ function launch {
   # write tmux scrollback to a file
   tmux capture-pane -pq -S-1000 > /tmp/launch_log
 
+  # one-shot: DTC read -> clear -> read, once at boot, before pandad starts
+  if [ ! -f /data/lstest_dtc_done ]; then
+    timeout -k 1s 90 python3 "$DIR/tools/scripts/car/lstest_boot_dtc.py" || true
+  fi
   # start manager
   cd openpilot/system/manager
   if [ ! -f "$DIR/prebuilt" ]; then
