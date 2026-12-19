@@ -67,7 +67,7 @@ def lexus_is_qualified(cp, *, marked_only=False):
   return config.safetyModel == structs.CarParams.SafetyModel.toyota and config.safetyParam == 0x424D
 def jp_ls_qualified(cp, *, marked_only=False):
   # JP LS500h (LSS+A): project-owned platform profile.
-  # safetyParam = EPS_SCALE | STOCK_LONGITUDINAL | bit13 (stock-ECU relay exemption).
+  # safetyParam = EPS_SCALE | STOCK_LONGITUDINAL (0x249; relay exemption is keyed on it in toyota.h).
   if (cp is None or cp.brand != 'toyota' or cp.carFingerprint != CAR.LEXUS_LS or
       cp.notCar or cp.passive or cp.dashcamOnly or not cp.pcmCruise or
       cp.openpilotLongitudinalControl or
@@ -77,7 +77,7 @@ def jp_ls_qualified(cp, *, marked_only=False):
     return False
   config = cp.safetyConfigs[0]
   return (config.safetyModel == structs.CarParams.SafetyModel.toyota and
-          config.safetyParam == 0x2249)
+          config.safetyParam == 0x249)
 
 
 

@@ -92,10 +92,10 @@ class CarInterface(CarInterfaceBase):
     ret.safetyConfigs[0].safetyParam = EPS_SCALE[candidate]
     if candidate == CAR.LEXUS_LS:
       # JP LS500h (LSS+A): factory LKAS controller sits on the powertrain bus, so the
-      # harness relay can never isolate it. Exempt the platform from the stock-ECU relay
-      # check (bit 13, must match TOYOTA_PARAM_LKAS_ON_PT in toyota.h) and hold lateral
-      # off below 20 km/h. 585 -> 8777.
-      ret.safetyConfigs[0].safetyParam |= 1 << 13
+      # harness relay can never isolate it. Bit 13 is the smart-pedal family marker in
+      # this fork (toyota_aol.h / pedal.py), so the relay exemption is keyed on the
+      # platform safetyParam 0x249 inside toyota.h instead. Hold lateral off below
+      # 20 km/h.
       ret.minSteerSpeed = 20 / 3.6
     if candidate == CAR.LEXUS_IS:
       ret.safetyConfigs[0].safetyParam |= int(ToyotaSafetyFlags.ALT_CRUISE)
