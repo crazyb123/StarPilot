@@ -197,7 +197,9 @@ def onroad_appearance(params: Any) -> OnroadAppearance:
     show_blindspot_border=values["BlindSpotMetrics"] is True,
     show_signal_border=values["SignalMetrics"] is True,
     show_speed_limit_sign=values["ShowSpeedLimits"] is True,
-    use_vienna_sign=values["UseVienna"] is True,
+    # Metric regions draw the round (Vienna) sign; UseVienna stays as an explicit override.
+    # UseVienna is not in params_keys.h, so manager_init clear_all() drops it at boot.
+    use_vienna_sign=metric is True or values["UseVienna"] is True,
     show_stock_confidence_ball=values["StockConfidenceBallWidget"] is True,
     show_lead_indicator=show_lead,
     lead_info_mode=lead_mode if lead_mode is not None else LeadInfoMode.OFF,

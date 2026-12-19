@@ -100,7 +100,9 @@ def sample_state(scene: str, document: dict) -> OnroadState:
                                                                         SourceReading('vision', True, 'unknown')),
                                                        decision_id=1, presentation_id=1, action_enabled=longitudinal),
                      alert=OnroadAlert(), appearance=OnroadAppearance(wheel_pedal_feedback=True,
-                                                                      show_speed_limit_sign=True),
+                                                                      show_speed_limit_sign=True,
+                                                                      # Preview hardcodes the metric (Vienna) ring, matching the onroad setting.
+                                                                      use_vienna_sign=True),
                      wheel_acceleration=-2.0 if scene == "braking" else 0.0,
                      metric=False, experimental_available=True,
                      experimental_enabled=scene == "experimental" or scene in CEM_SCENE_REASONS, lateral_active=lateral,
