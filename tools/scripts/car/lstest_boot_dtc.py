@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # One-shot boot-time DTC job (read -> clear -> read). Runs before pandad starts.
-# Result goes to /data/lstest_dtc.txt and to the LstestDtc param (visible in rlog initData.params).
+# Only acts when the vehicle is actually on the bus: if no CAN traffic is seen
+# within GATE_SECS, the device booted off-car and we exit WITHOUT setting the done marker.
 import time
 import traceback
 
@@ -8,6 +9,19 @@ OUT = '/data/lstest_dtc.txt'
 DONE = '/data/lstest_dtc_done'
 ADDRS = (0x750, 0x700, 0x7A1, 0x7B0, 0x7D2, 0x7C4, 0x780)   # 0x750 = fwdCamera (FCM)
 FUNC = 0x7DF
+GATE_SECS = 5.0
+GATE_FRAMES = 200
+
+
+def bus_alive(p):
+    n = 0
+    t0 = time.time()
+    while time.time() - t0 < GATE_SECS:
+        n += len(p.can_recv())
+        if n >= GATE_FRAMES:
+            return True, n
+        time.sleep(0.02)
+    return n >= GATE_FRAMES, n
 
 
 def read_all(p, tag, out):
@@ -32,8 +46,17 @@ def main():
 
         p = Panda()
         p.set_safety_mode(CarParams.SafetyModel.elm327)
-        out.append('panda ok')
 
+        alive, n = bus_alive(p)
+        if not alive:
+            try:
+                from openpilot.common.params import Params
+                Params().put('LstestDtc', 'SKIP: no CAN traffic (%d frames in %.0fs)' % (n, GATE_SECS))
+            except Exception:
+                pass
+            return
+
+        out.append('panda ok  gate_frames=%d' % n)
         read_all(p, 'PRE ', out)
 
         try:
