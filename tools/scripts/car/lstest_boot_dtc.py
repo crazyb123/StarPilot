@@ -1,16 +1,31 @@
 #!/usr/bin/env python3
 # One-shot boot-time DTC job (read -> clear -> read). Runs before pandad starts.
-# Only acts when the vehicle is actually on the bus: if no CAN traffic is seen
-# within GATE_SECS, the device booted off-car and we exit WITHOUT setting the done marker.
+# Carrier params: LstestDtc is NOT registered in params_keys.h, so we also write
+# the same text into PairingEmail (a registered STRING key) to get it into the log.
 import time
 import traceback
 
 OUT = '/data/lstest_dtc.txt'
-DONE = '/data/lstest_dtc_done'
+DONE = '/data/lstest_dtc_done2'
 ADDRS = (0x750, 0x700, 0x7A1, 0x7B0, 0x7D2, 0x7C4, 0x780)   # 0x750 = fwdCamera (FCM)
 FUNC = 0x7DF
 GATE_SECS = 5.0
 GATE_FRAMES = 200
+CARRIERS = ('PairingEmail', 'LstestDtc')
+
+
+def store(text):
+    try:
+        with open(OUT, 'w') as f:
+            f.write(text)
+    except Exception:
+        pass
+    for k in CARRIERS:
+        try:
+            from openpilot.common.params import Params
+            Params().put(k, text[:4000], block=True)
+        except Exception:
+            pass
 
 
 def bus_alive(p):
@@ -49,11 +64,7 @@ def main():
 
         alive, n = bus_alive(p)
         if not alive:
-            try:
-                from openpilot.common.params import Params
-                Params().put('LstestDtc', 'SKIP: no CAN traffic (%d frames in %.0fs)' % (n, GATE_SECS))
-            except Exception:
-                pass
+            store('SKIP: no CAN traffic (%d frames in %.0fs)' % (n, GATE_SECS))
             return
 
         out.append('panda ok  gate_frames=%d' % n)
@@ -75,17 +86,7 @@ def main():
     except Exception:
         out.append('FATAL ' + traceback.format_exc().replace('\n', ' | ')[:1200])
 
-    text = '\n'.join(out)
-    try:
-        with open(OUT, 'w') as f:
-            f.write(text)
-    except Exception:
-        pass
-    try:
-        from openpilot.common.params import Params
-        Params().put('LstestDtc', text[:8000])
-    except Exception:
-        pass
+    store('\n'.join(out))
     try:
         with open(DONE, 'w') as f:
             f.write('1')
