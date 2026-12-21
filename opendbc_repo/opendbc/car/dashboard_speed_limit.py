@@ -112,3 +112,10 @@ def gm_sign(speed, unit):
   if 1 <= speed <= 250:
     return Status.VALID, speed * (1 / 3.6 if unit == 0 else 0.44704)
   return Status.UNKNOWN, 0.0
+
+
+def hyundai_can_sign(raw: int, is_metric: bool) -> tuple[Status, float]:
+  # Cluster units; 0 and 255 mean nothing is shown, which isn't evidence of no limit (UNKNOWN, not ABSENT).
+  if 1 <= raw <= 254:
+    return Status.VALID, raw * (1 / 3.6 if is_metric else 0.44704)
+  return Status.UNKNOWN, 0.0
