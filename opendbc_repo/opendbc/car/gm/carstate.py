@@ -34,6 +34,15 @@ STANDSTILL_THRESHOLD = 10 * 0.0311
 PEDAL_SENSOR_TIMEOUT_NS = 100_000_000  # Five expected 50 Hz frames.
 SIDE_EYE_BSM_TIMEOUT_NS = 500_000_000  # 10x the 20 Hz bridge period.
 
+# SASCM interceptor box (0x6E0 envelope frame, bus 2).
+SASCM_BOX_TIMEOUT_NS = 500_000_000  # 10 Hz frame: 5 missed frames means the box is gone.
+SASCM_BOX_GRACE_NS = 500_000_000    # The box needs ~150 ms (3 x 0x315 + SEL window) to intercept.
+SASCM_BOX_TICKS = 3
+SASCM_BOX_FW_MIN = 2                # fw 1 used state 2 with a different meaning.
+SASCM_BOX_DRY_RUN = True            # Log only. False = also raise accFaulted.
+SASCM_BOX_LOG_NS = 10_000_000_000
+SASCM_BOX_LOG = "/data/sascm_box_state.txt"
+
 BUTTONS_DICT = {CruiseButtons.RES_ACCEL: ButtonType.accelCruise, CruiseButtons.DECEL_SET: ButtonType.decelCruise,
                 CruiseButtons.MAIN: ButtonType.mainCruise, CruiseButtons.CANCEL: ButtonType.cancel}
 HYBRID_PEDAL_BUTTONS = {button: event for button, event in BUTTONS_DICT.items() if button != CruiseButtons.CANCEL}
@@ -65,6 +74,9 @@ class CarState(CarStateBase):
     self.volt_removed_button_ns = 0
     self.volt_removed_observed_ns = 0
     self.volt_removed_counter = None
+    self.sascm_box_ticks = 0
+    self.sascm_box_since_ns = 0
+    self.sascm_box_log_ns = 0
     can_define = CANDefine(DBC[CP.carFingerprint][Bus.pt])
     self.shifter_values = can_define.dv["ECMPRDNL2"]["PRNDL2"]
     self.cluster_speed_hyst_gap = CV.KPH_TO_MS / 2.
@@ -760,6 +772,39 @@ class CarState(CarStateBase):
         if slc is not None:
           slc_status, slc_mps = gm_sign(int(slc["SpdLmtVsnFsdSpd"]), int(slc["SpdLmtVsnFsdSpdUnt"]))
           self.dashboard_limit.update(slc_ts, slc_status, slc_mps, valid_until_ns=slc_expiry)
+      # ---- SASCM interceptor box (0x6E0 envelope frame, bus 2) --------------
+      # b0 = (state << 4) | fw_ver, b1 = fault, b2 = counter, b3 = 0xFF - (b0+b1+b2)
+      box = cam_cp.vl.get("SASCMBoxStatus")
+      box_ns = cam_cp.ts_nanos.get("SASCMBoxStatus", {}).get("box_counter", 0)
+      cam_now_ns = cam_cp._last_update_nanos
+      box_seen = 0 < box_ns <= cam_now_ns and (cam_now_ns - box_ns) <= SASCM_BOX_TIMEOUT_NS
+      box_state = box_fw = box_fault = 0
+      if box is not None and box_seen:
+        b0 = ((int(box["box_state"]) & 0xF) << 4) | (int(box["box_fw"]) & 0xF)
+        b1, b2, b3 = int(box["box_fault"]), int(box["box_counter"]), int(box["box_checksum"])
+        if (b0 + b1 + b2 + b3) & 0xFF != 0xFF:
+          box_seen = False  # corrupt frame counts as absent
+        else:
+          box_state, box_fw, box_fault = int(box["box_state"]), int(box["box_fw"]), b1
+      # Panda loopback echoes what we actually transmitted: proves the 0x315 went out.
+      op_long = len(loopback_cp.vl_all["EBCMFrictionBrakeCmd"]["FrictionBrakeCmd"]) > 0
+      box_bad = (not box_seen) or (box_fw >= SASCM_BOX_FW_MIN and box_state != 1)
+      if op_long and box_bad:
+        if self.sascm_box_ticks == 0:
+          self.sascm_box_since_ns = cam_now_ns
+        self.sascm_box_ticks += 1
+      else:
+        self.sascm_box_ticks = 0
+      box_trip = self.sascm_box_ticks >= SASCM_BOX_TICKS and (cam_now_ns - self.sascm_box_since_ns) >= SASCM_BOX_GRACE_NS
+      if box_trip and not SASCM_BOX_DRY_RUN:
+        ret.accFaulted = True
+      if SASCM_BOX_DRY_RUN and (cam_now_ns - self.sascm_box_log_ns) >= SASCM_BOX_LOG_NS:
+        self.sascm_box_log_ns = cam_now_ns
+        box_age_ms = (cam_now_ns - box_ns) / 1e6 if box_ns > 0 else -1
+        with open(SASCM_BOX_LOG, "w") as f:
+          f.write(f"seen={int(box_seen)} state={box_state} fw={box_fw} fault={box_fault} "
+                  f"age_ms={box_age_ms:.0f} op_long={int(op_long)} "
+                  f"ticks={self.sascm_box_ticks} trip={int(box_trip)}\n")
     elif self.CP.flags & GMFlags.HAS_BSM.value:
       ret.leftBlindspot = pt_cp.vl["BCMBlindSpotMonitor"]["LeftBSM"] == 1
       ret.rightBlindspot = pt_cp.vl["BCMBlindSpotMonitor"]["RightBSM"] == 1
@@ -1053,6 +1098,13 @@ class CarState(CarStateBase):
 
     if int(CP.safetyConfigs[0].safetyParam) == 0x1CD and is_bolt_pedal_profile(CP):
       cam_messages.append(("EBCMFrictionBrakeCmd", 25))
+
+    if CP.carFingerprint == CAR.BUICK_ENVISION_SDGM:
+      # SASCM interceptor box: optional, so NaN frequency (= ignore_alive). A missing
+      # box must never invalidate can_valid or open a bus-timeout path.
+      cam_messages.append(("SASCMBoxStatus", float("nan")))
+      # Loopback echoes what panda actually transmitted: proves we sent 0x315.
+      loopback_messages.append(("EBCMFrictionBrakeCmd", float('nan')))
 
     gps = get_car_gps_config(CP)
     if gps is not None:

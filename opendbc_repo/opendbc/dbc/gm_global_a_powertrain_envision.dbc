@@ -314,6 +314,13 @@ BO_ 1912 PSCM_778: 8 K43_PSCM
 
 BO_ 1930 ASCM_78A: 7 K124_ASCM
 
+BO_ 1760 SASCMBoxStatus: 4 NEO
+ SG_ box_state : 7|4@0+ (1,0) [0|15] "" NEO
+ SG_ box_fw : 3|4@0+ (1,0) [0|15] "" NEO
+ SG_ box_fault : 15|8@0+ (1,0) [0|255] "" NEO
+ SG_ box_counter : 23|8@0+ (1,0) [0|255] "" NEO
+ SG_ box_checksum : 31|8@0+ (1,0) [0|255] "" NEO
+
 BO_TX_BU_ 384 : K124_ASCM,NEO;
 BO_TX_BU_ 880 : NEO,K124_ASCM;
 BO_TX_BU_ 1033 : K124_ASCM,NEO;
