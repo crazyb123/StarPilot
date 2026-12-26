@@ -141,6 +141,8 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     usbErrorDEPRECATED @78;
     audioFeedbackDEPRECATED @97;
     bigModelReadyDEPRECATED @101;
+    sascmBoxTrip @107;
+    accFaultedLowSpeed @108;
   }
 }
 

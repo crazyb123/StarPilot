@@ -958,6 +958,16 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.PERMANENT: NormalPermanentAlert("Cruise Fault: Restart the car to engage"),
     ET.NO_ENTRY: NoEntryAlert("Cruise Fault: Restart the Car"),
   },
+  EventName.sascmBoxTrip: {
+    ET.IMMEDIATE_DISABLE: ImmediateDisableAlert("SASCM Box Fault: Restart the Car"),
+    ET.PERMANENT: NormalPermanentAlert("SASCM Box Fault: Restart the car to engage"),
+    ET.NO_ENTRY: NoEntryAlert("SASCM Box Fault: Restart the Car"),
+  },
+  EventName.accFaultedLowSpeed: {
+    ET.IMMEDIATE_DISABLE: ImmediateDisableAlert("ACC unavailable — set speed higher"),
+    ET.PERMANENT: NormalPermanentAlert("ACC unavailable — set speed higher"),
+    ET.NO_ENTRY: NoEntryAlert("ACC unavailable — set speed higher"),
+  },
 
   EventName.espActive: {
     ET.SOFT_DISABLE: soft_disable_alert("Electronic Stability Control Active"),

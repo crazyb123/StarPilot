@@ -162,7 +162,12 @@ class CarEvents:
     if CS.parkingBrake:
       events.add(EventName.parkBrake)
     if CS.accFaulted:
-      events.add(EventName.accFaulted)
+      if CS.sascmBoxTrip:
+        events.add(EventName.sascmBoxTrip)
+      elif CS.accFaultedLowSpeed:
+        events.add(EventName.accFaultedLowSpeed)
+      else:
+        events.add(EventName.accFaulted)
     if CS.carNotReady:
       events.add(EventName.carNotReady)
     if CS.steeringPressed:

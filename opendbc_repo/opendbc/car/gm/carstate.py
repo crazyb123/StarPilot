@@ -616,6 +616,9 @@ class CarState(CarStateBase):
     # Retain the ECU bit for controller withdrawal and never hide a stock ACC fault.
     secondary_only = self.bolt_acc_pedal_secondary_friction and acc_state == AccState.OFF
     ret.accFaulted = acc_state == AccState.FAULTED or (friction_unavailable and not secondary_only)
+    # GM refuses to engage below its own minimum speed; report that separately from a real fault
+    ret.accFaultedLowSpeed = bool(acc_state == AccState.FAULTED and not friction_unavailable and
+                                  self.out.vEgo < 15 * CV.KPH_TO_MS)
 
     ret.cruiseState.enabled = pt_cp.vl["AcceleratorPedal2"]["CruiseState"] != AccState.OFF
     if volt_camera_removed:
@@ -820,6 +823,7 @@ class CarState(CarStateBase):
         self.sascm_box_tripped = True
       if getattr(self, 'sascm_box_tripped', False):
         ret.accFaulted = True
+        ret.sascmBoxTrip = True
       if (cam_now_ns - self.sascm_box_log_ns) >= SASCM_BOX_LOG_NS:
         self.sascm_box_log_ns = cam_now_ns
         box_age_ms = (cam_now_ns - box_ns) / 1e6 if box_ns > 0 else -1

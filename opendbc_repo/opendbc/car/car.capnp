@@ -296,6 +296,8 @@ struct CarState {
     clutchPressed @28 :Bool;
     engineRpm @46 :Float32;
   }
+  sascmBoxTrip @62 :Bool;
+  accFaultedLowSpeed @63 :Bool;
 }
 
 # ******* radar state @ 20hz *******
