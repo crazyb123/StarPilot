@@ -321,6 +321,17 @@ BO_ 1760 SASCMBoxStatus: 4 NEO
  SG_ box_counter : 23|8@0+ (1,0) [0|255] "" NEO
  SG_ box_checksum : 31|8@0+ (1,0) [0|255] "" NEO
 
+BO_ 1761 SASCMBoxHealth: 8 NEO
+ SG_ box_bad320 : 7|8@0+ (1,0) [0|255] "" NEO
+ SG_ box_lost0 : 15|8@0+ (1,0) [0|255] "" NEO
+ SG_ box_tec0 : 23|8@0+ (1,0) [0|255] "" NEO
+ SG_ box_rec0 : 30|7@0+ (1,0) [0|127] "" NEO
+ SG_ box_hw_rev_b : 31|1@0+ (1,0) [0|1] "" NEO
+ SG_ box_tec2 : 39|8@0+ (1,0) [0|255] "" NEO
+ SG_ box_c0fps10 : 47|8@0+ (1,0) [0|255] "" NEO
+ SG_ box_uptime_s : 55|8@0+ (1,0) [0|255] "" NEO
+ SG_ box_health_cks : 63|8@0+ (1,0) [0|255] "" NEO
+
 BO_TX_BU_ 384 : K124_ASCM,NEO;
 BO_TX_BU_ 880 : NEO,K124_ASCM;
 BO_TX_BU_ 1033 : K124_ASCM,NEO;

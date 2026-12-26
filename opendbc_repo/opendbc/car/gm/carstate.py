@@ -39,9 +39,10 @@ SASCM_BOX_TIMEOUT_NS = 500_000_000  # 10 Hz frame: 5 missed frames means the box
 SASCM_BOX_GRACE_NS = 500_000_000    # The box needs ~150 ms (3 x 0x315 + SEL window) to intercept.
 SASCM_BOX_TICKS = 3
 SASCM_BOX_FW_MIN = 2                # fw 1 used state 2 with a different meaning.
-SASCM_BOX_DRY_RUN = True            # Log only. False = also raise accFaulted.
+SASCM_BOX_DRY_RUN = False           # Log only. False = also raise accFaulted.
 SASCM_BOX_LOG_NS = 10_000_000_000
 SASCM_BOX_LOG = "/data/sascm_box_state.txt"
+SASCM_BOX_HEALTH_TIMEOUT_NS = 5_000_000_000  # 1 Hz health frame: 5 missed frames.
 
 BUTTONS_DICT = {CruiseButtons.RES_ACCEL: ButtonType.accelCruise, CruiseButtons.DECEL_SET: ButtonType.decelCruise,
                 CruiseButtons.MAIN: ButtonType.mainCruise, CruiseButtons.CANCEL: ButtonType.cancel}
@@ -786,9 +787,28 @@ class CarState(CarStateBase):
           box_seen = False  # corrupt frame counts as absent
         else:
           box_state, box_fw, box_fault = int(box["box_state"]), int(box["box_fw"]), b1
+      # ---- 0x6E1 health frame (1 Hz, DLC 8) --------------------------------
+      # b0 bad320, b1 lost0, b2 tec0, b3 = rec0(7) | hw_rev_b<<7, b4 tec2,
+      # b5 c0fps10, b6 uptime_s, b7 = 0xFF - sum(b0..b6)
+      hth = cam_cp.vl.get("SASCMBoxHealth")
+      hth_ns = cam_cp.ts_nanos.get("SASCMBoxHealth", {}).get("box_health_cks", 0)
+      hth_seen = 0 < hth_ns <= cam_now_ns and (cam_now_ns - hth_ns) <= SASCM_BOX_HEALTH_TIMEOUT_NS
+      box_hwrev_b = 0
+      box_health = None
+      if hth is not None and hth_seen:
+        hb_rec = int(hth["box_rec0"]) & 0x7F
+        hb_rev = int(hth["box_hw_rev_b"]) & 0x1
+        hb = (int(hth["box_bad320"]), int(hth["box_lost0"]), int(hth["box_tec0"]),
+              hb_rec | (hb_rev << 7), int(hth["box_tec2"]),
+              int(hth["box_c0fps10"]), int(hth["box_uptime_s"]))
+        if (sum(hb) + int(hth["box_health_cks"])) & 0xFF == 0xFF:
+          box_hwrev_b, box_health = hb_rev, hb
       # Panda loopback echoes what we actually transmitted: proves the 0x315 went out.
       op_long = len(loopback_cp.vl_all["EBCMFrictionBrakeCmd"]["FrictionBrakeCmd"]) > 0
-      box_bad = (not box_seen) or (box_fw >= SASCM_BOX_FW_MIN and box_state != 1)
+      # Rev B restarts the firmware counter at 0 and sets the board-revision bit,
+      # so fw alone no longer proves "new enough": accept either.
+      box_fw_trusted = (box_fw >= SASCM_BOX_FW_MIN) or (box_hwrev_b != 0)
+      box_bad = (not box_seen) or (box_fw_trusted and box_state != 1)
       if op_long and box_bad:
         if self.sascm_box_ticks == 0:
           self.sascm_box_since_ns = cam_now_ns
@@ -797,14 +817,18 @@ class CarState(CarStateBase):
         self.sascm_box_ticks = 0
       box_trip = self.sascm_box_ticks >= SASCM_BOX_TICKS and (cam_now_ns - self.sascm_box_since_ns) >= SASCM_BOX_GRACE_NS
       if box_trip and not SASCM_BOX_DRY_RUN:
+        self.sascm_box_tripped = True
+      if getattr(self, 'sascm_box_tripped', False):
         ret.accFaulted = True
-      if SASCM_BOX_DRY_RUN and (cam_now_ns - self.sascm_box_log_ns) >= SASCM_BOX_LOG_NS:
+      if (cam_now_ns - self.sascm_box_log_ns) >= SASCM_BOX_LOG_NS:
         self.sascm_box_log_ns = cam_now_ns
         box_age_ms = (cam_now_ns - box_ns) / 1e6 if box_ns > 0 else -1
         with open(SASCM_BOX_LOG, "w") as f:
           f.write(f"seen={int(box_seen)} state={box_state} fw={box_fw} fault={box_fault} "
+                  f"fwt={int(box_fw_trusted)} hwrev={'B' if box_hwrev_b else 'A'} "
+                  f"hseen={int(hth_seen)} health={box_health} "
                   f"age_ms={box_age_ms:.0f} op_long={int(op_long)} "
-                  f"ticks={self.sascm_box_ticks} trip={int(box_trip)}\n")
+                  f"ticks={self.sascm_box_ticks} trip={int(box_trip)} tripped={int(getattr(self, 'sascm_box_tripped', False))}\n")
     elif self.CP.flags & GMFlags.HAS_BSM.value:
       ret.leftBlindspot = pt_cp.vl["BCMBlindSpotMonitor"]["LeftBSM"] == 1
       ret.rightBlindspot = pt_cp.vl["BCMBlindSpotMonitor"]["RightBSM"] == 1
@@ -1103,6 +1127,7 @@ class CarState(CarStateBase):
       # SASCM interceptor box: optional, so NaN frequency (= ignore_alive). A missing
       # box must never invalidate can_valid or open a bus-timeout path.
       cam_messages.append(("SASCMBoxStatus", float("nan")))
+      cam_messages.append(("SASCMBoxHealth", float("nan")))
       # Loopback echoes what panda actually transmitted: proves we sent 0x315.
       loopback_messages.append(("EBCMFrictionBrakeCmd", float('nan')))
 
