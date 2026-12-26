@@ -161,10 +161,10 @@ class CarEvents:
       events.add(EventName.brakeHold)
     if CS.parkingBrake:
       events.add(EventName.parkBrake)
+    if CS.sascmBoxTrip:
+      events.add(EventName.sascmBoxTrip)
     if CS.accFaulted:
-      if CS.sascmBoxTrip:
-        events.add(EventName.sascmBoxTrip)
-      elif CS.accFaultedLowSpeed:
+      if CS.accFaultedLowSpeed:
         events.add(EventName.accFaultedLowSpeed)
       else:
         events.add(EventName.accFaulted)

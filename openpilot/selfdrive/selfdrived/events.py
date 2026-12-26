@@ -959,7 +959,17 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.NO_ENTRY: NoEntryAlert("Cruise Fault: Restart the Car"),
   },
   EventName.sascmBoxTrip: {
-    ET.IMMEDIATE_DISABLE: ImmediateDisableAlert("SASCM Box Fault: Restart the Car"),
+    # keeps longActive False while engaged: lateral keeps working
+    ET.OVERRIDE_LONGITUDINAL: Alert(
+      "", "",
+      AlertStatus.normal, AlertSize.none,
+      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, .1),
+    # loud part: full-screen text plus warning tone
+    ET.WARNING: Alert(
+      "SASCM BOX FAULT",
+      "Longitudinal off - BRAKE",
+      AlertStatus.critical, AlertSize.full,
+      Priority.HIGHEST, VisualAlert.none, AudibleAlert.warningImmediate, .1),
     ET.PERMANENT: NormalPermanentAlert("SASCM Box Fault: Restart the car to engage"),
     ET.NO_ENTRY: NoEntryAlert("SASCM Box Fault: Restart the Car"),
   },

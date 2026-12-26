@@ -824,7 +824,6 @@ class CarState(CarStateBase):
       if box_trip and not SASCM_BOX_DRY_RUN:
         self.sascm_box_tripped = True
       if getattr(self, 'sascm_box_tripped', False):
-        ret.accFaulted = True
         ret.sascmBoxTrip = True
       if (cam_now_ns - self.sascm_box_log_ns) >= SASCM_BOX_LOG_NS:
         self.sascm_box_log_ns = cam_now_ns
