@@ -1,5 +1,5 @@
 from opendbc.car.gm.steering_authority import SteeringAuthority, STEERING_COMMAND_TIMEOUT_NS
-from opendbc.car.gm.values import is_volt_flashed_profile
+from opendbc.car.gm.values import CAR, is_volt_flashed_profile
 from opendbc.car.gps import CarGpsTracker, get_car_gps_config
 from opendbc.car.gm.values import gm_control_word, is_volt_one_pedal, camera_acc_pedal_profile, BrakeSource, volt_cc_pedal_profile
 from opendbc.car.gm.values import is_volt_longitudinal, is_gm_auto_hold, volt_ascm_brake_base_word
@@ -617,7 +617,9 @@ class CarState(CarStateBase):
     secondary_only = self.bolt_acc_pedal_secondary_friction and acc_state == AccState.OFF
     ret.accFaulted = acc_state == AccState.FAULTED or (friction_unavailable and not secondary_only)
     # GM refuses to engage below its own minimum speed; report that separately from a real fault
-    ret.accFaultedLowSpeed = bool(acc_state == AccState.FAULTED and not friction_unavailable and
+    # Envision only: the 15 km/h threshold is measured on this car
+    ret.accFaultedLowSpeed = bool(self.CP.carFingerprint == CAR.BUICK_ENVISION_SDGM and
+                                  acc_state == AccState.FAULTED and not friction_unavailable and
                                   self.out.vEgo < 15 * CV.KPH_TO_MS)
 
     ret.cruiseState.enabled = pt_cp.vl["AcceleratorPedal2"]["CruiseState"] != AccState.OFF

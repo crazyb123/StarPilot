@@ -965,7 +965,6 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   },
   EventName.accFaultedLowSpeed: {
     ET.IMMEDIATE_DISABLE: ImmediateDisableAlert("ACC unavailable — set speed higher"),
-    ET.PERMANENT: NormalPermanentAlert("ACC unavailable — set speed higher"),
     ET.NO_ENTRY: NoEntryAlert("ACC unavailable — set speed higher"),
   },
 
