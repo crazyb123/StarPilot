@@ -240,8 +240,12 @@ class CarInterfaceBase(ABC):
     if self.brake_light_reader is not None:
       self.CS.brake_lights = self.brake_light_reader.update(can_packets)
 
-    ret.canValid = all(cp.can_valid for cp in self.can_parsers.values())
-    ret.canTimeout = any(cp.bus_timeout for cp in self.can_parsers.values())
+    # Key 130 is a receive-only TX-receipt parser (bus-2 echoes of 0x315). It is silent whenever we
+    # are not transmitting (e.g. safetyParam 0xE900), so keep it out of the health checks: bus_timeout
+    # is time-based (500 ms of silence), so a nan-freq message does not exempt it.
+    health_parsers = [cp for k, cp in self.can_parsers.items() if k != 130]
+    ret.canValid = all(cp.can_valid for cp in health_parsers)
+    ret.canTimeout = any(cp.bus_timeout for cp in health_parsers)
 
     if ret.vEgoCluster == 0.0 and not self.v_ego_cluster_seen:
       ret.vEgoCluster = ret.vEgo

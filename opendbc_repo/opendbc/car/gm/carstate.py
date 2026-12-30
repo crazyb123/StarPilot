@@ -172,6 +172,7 @@ class CarState(CarStateBase):
     cam_cp = can_parsers[Bus.cam]
     radar_cp = can_parsers[Bus.radar]
     loopback_cp = can_parsers[Bus.loopback]
+    loopback_cam_cp = can_parsers.get(130)
 
     ret = structs.CarState()
     pedal_stock_no_acc = self.CP.carFingerprint in NO_ACC_BOLT_CAR and is_bolt_pedal_profile(self.CP, stock_only=True)
@@ -809,7 +810,16 @@ class CarState(CarStateBase):
         if (sum(hb) + int(hth["box_health_cks"])) & 0xFF == 0xFF:
           box_hwrev_b, box_health = hb_rev, hb
       # Panda loopback echoes what we actually transmitted: proves the 0x315 went out.
-      op_long = len(loopback_cp.vl_all["EBCMFrictionBrakeCmd"]["FrictionBrakeCmd"]) > 0
+      # CANParser.update() clears vl_all on every call, so vl_all only holds THIS update's packets
+      # (0x315 is 25 Hz vs ~100 Hz updates => usually empty). Use our own 1 s window instead.
+      if (loopback_cam_cp is not None and
+          len(loopback_cam_cp.vl_all["EBCMFrictionBrakeCmd"]["FrictionBrakeCmd"]) > 0):
+        self._op315_seen_ns = cam_now_ns
+      _op_seen = getattr(self, "_op315_seen_ns", 0)
+      op_long = bool(_op_seen) and (cam_now_ns - _op_seen) <= 1_000_000_000
+      # bus-0 loopback path, unchanged for the other GM cars
+      if len(loopback_cp.vl_all["EBCMFrictionBrakeCmd"]["FrictionBrakeCmd"]) > 0:
+        op_long = True
       # Rev B restarts the firmware counter at 0 and sets the board-revision bit,
       # so fw alone no longer proves "new enough": accept either.
       box_fw_trusted = (box_fw >= SASCM_BOX_FW_MIN) or (box_hwrev_b != 0)
@@ -1159,4 +1169,8 @@ class CarState(CarStateBase):
       Bus.radar: CANParser(DBC[CP.carFingerprint][Bus.radar], radar_messages, 1),
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], cam_messages, 2, **cam_options),
       Bus.loopback: CANParser(DBC[CP.carFingerprint][Bus.pt], loopback_messages, 128),
+      # Receive-only parser for the TX receipts of what we send on bus 2 (0x315): panda echoes
+      # our own frames back as 0x80 | bus = 130, invisible to the shared bus-128 loopback parser.
+      **({130: CANParser(DBC[CP.carFingerprint][Bus.pt], [("EBCMFrictionBrakeCmd", float("nan"))], 130)}
+         if str(getattr(CP.carFingerprint, "value", CP.carFingerprint)) == "BUICK_ENVISION_SDGM" else {}),
     }
