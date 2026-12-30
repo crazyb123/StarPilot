@@ -39,7 +39,7 @@ SASCM_BOX_TIMEOUT_NS = 500_000_000  # 10 Hz frame: 5 missed frames means the box
 SASCM_BOX_GRACE_NS = 500_000_000    # The box needs ~150 ms (3 x 0x315 + SEL window) to intercept.
 SASCM_BOX_TICKS = 3
 SASCM_BOX_FW_MIN = 2                # fw 1 used state 2 with a different meaning.
-SASCM_BOX_DRY_RUN = False           # Log only. False = also raise accFaulted.
+SASCM_BOX_DRY_RUN = False           # Log only. False = also raise the sascmBoxTrip event.
 SASCM_BOX_LOG_NS = 10_000_000_000
 SASCM_BOX_LOG = "/data/sascm_box_state.txt"
 SASCM_BOX_HEALTH_TIMEOUT_NS = 5_000_000_000  # 1 Hz health frame: 5 missed frames.
